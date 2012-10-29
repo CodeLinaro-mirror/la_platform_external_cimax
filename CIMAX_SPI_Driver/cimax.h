@@ -2,24 +2,24 @@
 Copyright (c) <2012>, <TiViSu>
 All rights reserved.
 
-Redistribution and use in source and binary forms, with or without modification, are permitted 
+Redistribution and use in source and binary forms, with or without modification, are permitted
 provided that the following conditions are met:
 
-	- Redistributions of source code must retain the above copyright notice, this list of conditions 
+	- Redistributions of source code must retain the above copyright notice, this list of conditions
 	  and the following disclaimer.
-	- Redistributions in binary form must reproduce the above copyright notice, this list of conditions 
-	  and the following disclaimer in the documentation and/or other materials provided with the 
+	- Redistributions in binary form must reproduce the above copyright notice, this list of conditions
+	  and the following disclaimer in the documentation and/or other materials provided with the
 	  distribution.
 
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
-ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED 
-WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. 
-IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, 
-INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT 
-NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR 
-PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, 
-WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) 
-ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE 
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
+INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 */
 
@@ -82,60 +82,60 @@ POSSIBILITY OF SUCH DAMAGE.
 #define BUFFOUT_ADDR_LSB                  0x0005
 #define BUFFOUT_ADDR_MSB                  0x0006
 #define BUFFOUT_DATA                      0x0007
-#define BOOT_Key                          0x0008   
-#define BOOT_Status                       0x0009   
-#define BOOT_Test                         0x000A   
-#define usb2_0_irq_mask                   0x0010   
-#define usb2_0_status                     0x0011   
-#define usb2_0_rx                         0x0012   
-#define usb2_0_tx                         0x0013   
-#define SPI_Slave_Ctrl                    0x0018   
-#define SPI_Slave_Status                  0x0019   
-#define SPI_Slave_Rx                      0x001A   
-#define SPI_Slave_Tx                      0x001B   
-#define SPI_Slave_Mask                    0x001C   
-#define UCSG_Ctrl                         0x0020   
-#define UCSG_Status                       0x0021   
-#define UCSG_RxData                       0x0022   
-#define UCSG_TxData                       0x0023   
-#define PCtrl_Ctrl                        0x0028   
-#define PCtrl_Status                      0x0029   
-#define PCtrl_NbByte_LSB                  0x002A   
-#define PCtrl_NbByte_MSB                  0x002B   
-#define SPI_Master_Ctl                    0x0030   
-#define SPI_Master_NCS                    0x0031   
-#define SPI_Master_Status                 0x0032   
-#define SPI_Master_TxBuf                  0x0033   
-#define SPI_Master_RxBuf                  0x0034   
-#define BISTRAM_Ctl                       0x0038   
-#define BISTRAM_Bank                      0x0039   
-#define BISTRAM_Pat                       0x003A   
-#define BISTRAM_SM                        0x003B   
-#define BISTRAM_AddrLSB                   0x003C   
-#define BISTROM_Config                    0x0040   
-#define BISTROM_SignatureLSB              0x0041   
-#define BISTROM_SignatureMSB              0x0042   
-#define BISTROM_StartAddrLSB              0x0043   
-#define BISTROM_StartAddrMSB              0x0043   
-#define BISTROM_StopAddrLSB               0x0043   
-#define BISTROM_StopAddrMSB               0x0043   
-#define CkMan_Config                      0x0048   
-#define CkMan_Select                      0x0049   
-#define CkMan_Test                        0x004A   
-#define Revision_Number                   0x004B   
-#define ResMan_Config                     0x0050   
-#define ResMan_Status                     0x0051   
-#define ResMan_WD                         0x0052   
-#define ResMan_WD_MSB                     0x0053   
-#define CPU_Test                          0x0060   
-#define IrqMan_Config0                    0x0068   
-#define IrqMan_Config1                    0x0069   
-#define IrqMan_Irq0                       0x006A   
-#define IrqMan_NMI                        0x006B   
-#define IrqMan_SleepKey                   0x006C   
-#define Tim_Config                        0x0070   
-#define Tim_Value_LSB                     0x0071   
-#define Tim_Value_MSB                     0x0072   
+#define BOOT_Key                          0x0008
+#define BOOT_Status                       0x0009
+#define BOOT_Test                         0x000A
+#define usb2_0_irq_mask                   0x0010
+#define usb2_0_status                     0x0011
+#define usb2_0_rx                         0x0012
+#define usb2_0_tx                         0x0013
+#define SPI_Slave_Ctrl                    0x0018
+#define SPI_Slave_Status                  0x0019
+#define SPI_Slave_Rx                      0x001A
+#define SPI_Slave_Tx                      0x001B
+#define SPI_Slave_Mask                    0x001C
+#define UCSG_Ctrl                         0x0020
+#define UCSG_Status                       0x0021
+#define UCSG_RxData                       0x0022
+#define UCSG_TxData                       0x0023
+#define PCtrl_Ctrl                        0x0028
+#define PCtrl_Status                      0x0029
+#define PCtrl_NbByte_LSB                  0x002A
+#define PCtrl_NbByte_MSB                  0x002B
+#define SPI_Master_Ctl                    0x0030
+#define SPI_Master_NCS                    0x0031
+#define SPI_Master_Status                 0x0032
+#define SPI_Master_TxBuf                  0x0033
+#define SPI_Master_RxBuf                  0x0034
+#define BISTRAM_Ctl                       0x0038
+#define BISTRAM_Bank                      0x0039
+#define BISTRAM_Pat                       0x003A
+#define BISTRAM_SM                        0x003B
+#define BISTRAM_AddrLSB                   0x003C
+#define BISTROM_Config                    0x0040
+#define BISTROM_SignatureLSB              0x0041
+#define BISTROM_SignatureMSB              0x0042
+#define BISTROM_StartAddrLSB              0x0043
+#define BISTROM_StartAddrMSB              0x0043
+#define BISTROM_StopAddrLSB               0x0043
+#define BISTROM_StopAddrMSB               0x0043
+#define CkMan_Config                      0x0048
+#define CkMan_Select                      0x0049
+#define CkMan_Test                        0x004A
+#define Revision_Number                   0x004B
+#define ResMan_Config                     0x0050
+#define ResMan_Status                     0x0051
+#define ResMan_WD                         0x0052
+#define ResMan_WD_MSB                     0x0053
+#define CPU_Test                          0x0060
+#define IrqMan_Config0                    0x0068
+#define IrqMan_Config1                    0x0069
+#define IrqMan_Irq0                       0x006A
+#define IrqMan_NMI                        0x006B
+#define IrqMan_SleepKey                   0x006C
+#define Tim_Config                        0x0070
+#define Tim_Value_LSB                     0x0071
+#define Tim_Value_MSB                     0x0072
 #define Tim_Comp_LSB                      0x0073
 #define Tim_Comp_MSB                      0x0074
 #define TI_Config                         0x0076
@@ -357,7 +357,7 @@ POSSIBILITY OF SUCH DAMAGE.
 #define USB_Bulk_in                       0x1F00
 #define CC2_Buffer_out                    0x2000
 #define USB_EP0                           0x30C0
-#define CC2_Buffer_in                     0x4000                        
+#define CC2_Buffer_in                     0x4000
 #define USB_ISO2_in                       0x5800
 #define USB_ISO1_in                       0x6000
 #define nmb_vector_address_lsb            0xFFFA
@@ -377,14 +377,41 @@ POSSIBILITY OF SUCH DAMAGE.
  */
 typedef enum {
    /** CAM slot A. */
-   CIMAX_CAM_SLOT_A_ID,                   
-#if 1  
+   CIMAX_CAM_SLOT_A_ID,
+#if 1
    /** CAM slot B. */
-   CIMAX_CAM_SLOT_B_ID,                   
-#endif 
+   CIMAX_CAM_SLOT_B_ID,
+#endif
    /** Number of available CAM slots. */
-   CIMAX_CAM_MAX_SLOT_NUM                 
+   CIMAX_CAM_MAX_SLOT_NUM
 } camId_t;
+
+/**
+ * @enum routeId_t
+ * @brief TS routing options.
+ */
+typedef enum {
+   /** TS0 input to CIMax. */
+   CIMAX_ROUTE_TS_0_ID,
+
+   /** TS1 input to CIMax. */
+   CIMAX_ROUTE_TS_1_ID,
+
+   /** CH0 output from CIMax. */
+   CIMAX_ROUTE_CH_0_ID,
+
+   /** CH1 output from CIMax. */
+   CIMAX_ROUTE_CH_1_ID,
+
+   /** CAM-A (in slot0) output. */
+   CIMAX_ROUTE_CAM_A_ID,
+
+   /** CAM-B (in slot1) output. */
+   CIMAX_ROUTE_CAM_B_ID,
+
+   /** disabled route. */
+   CIMAX_ROUTE_NONE
+} routeId_t;
 
 /*******************************************************************************
 * API definition
@@ -401,8 +428,10 @@ int32 CIMAX_WriteCor(uint8 slotId, uint16 addr, const uint8 *buffer, ...);
 int32 CIMAX_Negotiate(uint8 slotId, uint16 bufferSize);
 int32 CIMAX_WriteLPDU(uint8 slotId, uint8 *buffer, uint16 numOfBytes);
 int32 CIMAX_ReadLPDU(uint8 slotID, uint8 *buffer, uint16 numOfBytes);
+int32 CIMAX_SetChannelInput(uint8 inputCH, routeId_t routeID);
+int32 CIMAX_SetSlotInput(uint8 slotId, routeId_t routeID);
+int32 CIMAX_SetChannelOutput(uint8 outputCH, routeId_t routeID);
 
-#endif /* __CIMAX_H__ */      
-                                               
-                                                     
-                                                 
+#endif /* __CIMAX_H__ */
+
+
