@@ -38,7 +38,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <linux/ci-bridge-spi.h>
 #include "cimax_spi_pio.h"
 
-static int spi_fd;
+static int spi_fd = -1;
 
 /**************************************************************************
 
@@ -62,7 +62,6 @@ FUNCTION: CIMAX_SPI_Init
 **************************************************************************/
 int32 CIMAX_SPI_Init(spiInitParams_t *pSpiInitParams)
 {
-
   if (NULL == pSpiInitParams)
   {
     return -1;
@@ -113,7 +112,7 @@ int32 CIMAX_SPI_Write(uint8 *buff, uint32 numOfBytes)
 {
   uint32 numWritten = 0;
 
-  if (0 == numOfBytes)
+  if ((0 == numOfBytes) || (spi_fd < 0))
   {
     return -1;
   }
@@ -143,7 +142,7 @@ FUNCTION: CIMAX_SPI_Read
 **************************************************************************/
 int32 CIMAX_SPI_Read(uint8 *buff, uint32 numOfBytes)
 {
-  if (0 == numOfBytes)
+  if ((0 == numOfBytes) || (spi_fd < 0))
   {
     return 0;
   }
@@ -167,7 +166,13 @@ FUNCTION: CIMAX_SPI_Term
 **************************************************************************/
 int32 CIMAX_SPI_Term()
 {
-  return close(spi_fd);
+  int32 ret;
+  if (spi_fd < 0)
+    return -1;
+
+  ret = close(spi_fd);
+  spi_fd = -1;
+  return ret;
 }
 
 /**
@@ -205,6 +210,9 @@ FUNCTION: CIMAX_PIO_Reset
 **************************************************************************/
 int32 CIMAX_PIO_Reset()
 {
+  if (spi_fd < 0)
+    return -1;
+
   ioctl(spi_fd, CI_BRIDGE_IOCTL_RESET, 1);
   usleep(10);
   ioctl(spi_fd, CI_BRIDGE_IOCTL_RESET, 0);
@@ -231,9 +239,13 @@ int32 CIMAX_PIO_GetIntState(uint8 *pState)
   int ret = 0;
   int state = 0;
 
-  ret = ioctl(spi_fd, CI_BRIDGE_IOCTL_GET_INT_STATE, &state);
+  if (spi_fd >= 0)
+    ret = ioctl(spi_fd, CI_BRIDGE_IOCTL_GET_INT_STATE, &state);
+  else
+    ret = -1;
 
-  if (0 == ret) {
+  if (0 == ret)
+  {
     *pState = state;
   }
   else
@@ -262,6 +274,9 @@ FUNCTION: CIMAX_PIO_Term
 **************************************************************************/
 int32 CIMAX_PIO_Term()
 {
+  if (spi_fd < 0)
+    return -1;
+
   ioctl(spi_fd, CI_BRIDGE_IOCTL_RESET, 1);
   return 0;
 }

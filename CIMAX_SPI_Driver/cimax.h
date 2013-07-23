@@ -26,6 +26,10 @@ POSSIBILITY OF SUCH DAMAGE.
 #ifndef __CIMAX_H__
 #define __CIMAX_H__
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /*******************************************************************************
 * Includes
 *******************************************************************************/
@@ -432,6 +436,9 @@ int32 CIMAX_SetChannelInput(uint8 inputCH, routeId_t routeID);
 int32 CIMAX_SetSlotInput(uint8 slotId, routeId_t routeID);
 int32 CIMAX_SetChannelOutput(uint8 outputCH, routeId_t routeID);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* __CIMAX_H__ */
 
 
