@@ -734,6 +734,73 @@ int32 CIMAX_DataAvailable(uint8 slotId, int32 *result)
 /**
 * @ingroup     CIMaX_Globals
 *
+* @brief       Read the status register from CAM.
+*
+* @param       slotId   CAM slot id.
+* @param       value    Pointer to the value of the status register.
+*
+* @return      CIMAX_NO_ERROR if successfull, error code if failure.
+*/
+int32 CIMAX_GetStatusReg(uint8 slotId, uint8 *value)
+{
+   uint8    bufferOut[CIMAX_CAM_HEADER_SIZE];
+   int32    responseSize = 0;
+   uint8    camStatus = CIMAX_CAM_A_REG_STATUS_OK;
+
+   if (slotId >= CIMAX_CAM_MAX_SLOT_NUM)
+   {
+      return CIMAX_INVALID_SLOT_ID_ERROR;
+   }
+
+   if (value == NULL)
+   {
+      return CIMAX_ERROR;
+   }
+
+   /* INT access protection. */
+   OS_MutexLock(cimaxContext_g.hIntMutex);
+
+   if (cimaxContext_g.camInserted[slotId] == FALSE)
+   {
+      *value = 0;
+      OS_MutexUnlock(cimaxContext_g.hIntMutex);
+      return CIMAX_NO_ERROR;
+   }
+
+   responseSize = accessCAM(slotId, CIMAX_CAM_REG_STATUS, bufferOut, 0);
+   if (responseSize < 0)
+   {
+      OS_MutexUnlock(cimaxContext_g.hIntMutex);
+      return responseSize;
+   }
+
+   /* Check if response is valid. */
+   if(slotId != CIMAX_CAM_SLOT_A_ID)
+   {
+      camStatus = CIMAX_CAM_B_REG_STATUS_OK;
+   }
+
+   if ((cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS] != camStatus) ||
+       (cimaxContext_g.responseBuff[CIMAX_CAM_PACKET_COUNTER_POS] != CIMAX_CAM_PACKET_COUNTER_VALUE) ||
+       (cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_MSB_POS] != 0x00) ||
+       (cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_LSB_POS] != 0x01))
+   {
+      printf("%s: Invalid response received!\n", __FUNCTION__);
+      OS_MutexUnlock(cimaxContext_g.hIntMutex);
+      return CIMAX_CAM_RESPONSE_ERROR;
+   }
+
+   *value = cimaxContext_g.responseBuff[CIMAX_CAM_FIRST_DATA_BYTE_POS];
+
+   OS_MutexUnlock(cimaxContext_g.hIntMutex);
+
+   return CIMAX_NO_ERROR;
+}
+
+
+/**
+* @ingroup     CIMaX_Globals
+*
 * @brief       Reset the module.
 *
 * @param       slotId   CAM slot id.
