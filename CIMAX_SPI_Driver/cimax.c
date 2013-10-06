@@ -417,6 +417,8 @@ int32 CIMAX_Init(void)
    spiInitParams_t   spiInitParams;
    uint32            i = 0;
 
+   memset(&cimaxContext_g, 0, sizeof(cimaxContext_t));
+
    /* Initialize SPI interface used for communication with CIMaX+. */
    spiInitParams.clock  = CIMAX_SPI_CLOCK_1MHZ;
    spiInitParams.mode   = 0;
@@ -494,10 +496,10 @@ int32 CIMAX_Term(void)
    int32    status = CIMAX_NO_ERROR;
 
    /* Stop read thread. */
-   cimaxContext_g.bStopReadThread = TRUE;
-   OS_Sleep(100);
    if (cimaxContext_g.hReadThread != NULL)
    {
+      cimaxContext_g.bStopReadThread = TRUE;
+      OS_Sleep(100);
       OS_ThreadDelete(cimaxContext_g.hReadThread);
    }
 
@@ -508,8 +510,8 @@ int32 CIMAX_Term(void)
    }
 
    /* Terminate SPI and PIO interfaces. */
-   CIMAX_SPI_Term();
    CIMAX_PIO_Term();
+   CIMAX_SPI_Term();
 
    memset(&cimaxContext_g, 0, sizeof(cimaxContext_t));
 
