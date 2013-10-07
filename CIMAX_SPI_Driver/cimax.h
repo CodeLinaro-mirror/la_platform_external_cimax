@@ -426,6 +426,7 @@ int32 CIMAX_WriteRegister(uint16 addr, uint8 *buffer, uint8 bufferSize);
 int32 CIMAX_ReadRegister(uint16 addr, uint8 *buffer, uint8 bufferSize);
 int32 CIMAX_CAMDetected(uint8 slotId, int32  *result);
 int32 CIMAX_DataAvailable(uint8 slotId, int32 *result);
+int32 CIMAX_GetStatusReg(uint8 slotId, uint8 *value);
 int32 CIMAX_CAMReset(uint8 slotId);
 int32 CIMAX_GetCIS(uint8 slotId, uint8 *cisBuff);
 int32 CIMAX_WriteCor(uint8 slotId, uint16 addr, const uint8 *buffer, ...);
