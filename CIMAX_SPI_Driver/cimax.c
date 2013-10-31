@@ -335,12 +335,23 @@ static regSettings_t spiRegSettings[] = {
    {SYNC_RTV_CTRL,   0x0f, REG_OP_WRITE},
 
    /** CAM power. */
-   {GPIO0_DATA_OUT,  0x01, REG_OP_WRITE},
+
+   /* NOTE: GPIO0_DFT defines the polarity for GPIO0 that controls
+    * the power to the CAM, which depends on the board design.
+    * The current setting assumes that the polarity is positive,
+    * if the power circuit board for CIMax has different polarity
+    * then GPIO0_DATA_OUT should be set to 0x01 in the first
+    * configuration and to 0x00 in the second one while GPIO0_DFT
+    * should be set to 0x01.
+    * TBD - make this setting dynamically based on board
+    * information.
+    */
+   {GPIO0_DATA_OUT,  0x00, REG_OP_WRITE},
    {CFG_2,           0x00, REG_OP_WRITE},          /** Unlock CFG. */
    {CFG_1,           0x00, REG_OP_WRITE},          /** 1) DVB/CI/CI+/SCARD 2slot. */
-   {GPIO0_DFT,       0x01, REG_OP_WRITE},          /** 2) Set the Default "power off" state such as VCC_MODA=VCC_MODB=VPPx_MODA=VPPx_MODB='Z'. */
+   {GPIO0_DFT,       0x00, REG_OP_WRITE},          /** 2) Set the Default "power off" state such as VCC_MODA=VCC_MODB=VPPx_MODA=VPPx_MODB='Z'. */
    {GPIO0_MASK_DATA, 0x07, REG_OP_WRITE},          /** 3) Set GPIO3 as external power switch driver. */
-   {GPIO0_DATA_OUT,  0x00, REG_OP_WRITE},          /** 4) Set "power on" state (VCC=VPP1=VPP2= 5V). */
+   {GPIO0_DATA_OUT,  0x01, REG_OP_WRITE},          /** 4) Set "power on" state (VCC=VPP1=VPP2= 5V). */
    {CFG_2,           0x01, REG_OP_WRITE},          /** 5) Lock config. */
    {GPIO0_DIR,       0x07, REG_OP_WRITE},          /** 6) Write in the GPIO0_DIR_REG: defines the GPIOs, which are used to drive the external power switch, in output mode. */
    {CFG_1,           0x20, REG_OP_WAIT_TO_BE_SET}, /** 7) Check VCCENable. */
