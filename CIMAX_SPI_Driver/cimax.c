@@ -29,6 +29,14 @@ POSSIBILITY OF SUCH DAMAGE.
 #include "cimax.h"
 #include "cimax_spi_pio.h"
 #include <dlfcn.h>
+#include <cutils/log.h>
+
+#define CIMAX_LOGE(msg, ...) \
+	ALOG(LOG_ERROR, "cimax", "%s(): "msg"\n", __func__,##__VA_ARGS__);
+
+#define CIMAX_LOGI(msg, ...) \
+	ALOG(LOG_INFO, "cimax", "%s(): "msg"\n", __func__,##__VA_ARGS__);
+
 
 /**************************************************************************//**
 * @defgroup defines Defines
@@ -301,6 +309,8 @@ typedef struct {
 */
 typedef struct
 {
+   /* Indication whether the driver was initialized */
+   BOOL           initialized;
    /** Active state of CIMaX+ INT pin. */
    uint8          intActiveState;
    /** Read thread handle. */
@@ -435,14 +445,14 @@ int32 CIMAX_Init(void)
    spiInitParams.mode   = 0;
    if (CIMAX_SPI_Init(&spiInitParams) != CIMAX_NO_ERROR)
    {
-      printf("%s: SPI init failed.\n", __FUNCTION__);
+      CIMAX_LOGE("SPI init failed.");
       return CIMAX_ERROR;
    }
 
    /* Initialize PIO interface used for communication with CIMaX+. */
    if (CIMAX_PIO_Init() != CIMAX_NO_ERROR)
    {
-      printf("%s: PIO init failed.\n", __FUNCTION__);
+      CIMAX_LOGE("PIO init failed.");
       CIMAX_Term();
       return CIMAX_ERROR;
    }
@@ -457,10 +467,10 @@ int32 CIMAX_Init(void)
    }
 
    /* create resources for synchronization. */
-   cimaxContext_g.hIntMutex   =  OS_MutexCreate();
+   cimaxContext_g.hIntMutex = OS_MutexCreate();
    if(cimaxContext_g.hIntMutex == NULL)
    {
-      printf("%s: hIntMutex init failed.\n", __FUNCTION__);
+      CIMAX_LOGE("hIntMutex init failed.");
       CIMAX_Term();
       return CIMAX_ERROR;
    }
@@ -484,12 +494,13 @@ int32 CIMAX_Init(void)
    cimaxContext_g.hReadThread = OS_ThreadCreate(&asyncEventsThreadFunction, NULL, CIMAX_READ_THREAD_STACK_SIZE);
    if (cimaxContext_g.hReadThread == NULL)
    {
-      printf("%s: hReadThread init failed.\n", __FUNCTION__);
+      CIMAX_LOGE("hReadThread init failed.");
       CIMAX_Term();
       return CIMAX_ERROR;
    }
+   cimaxContext_g.initialized = 1;
    OS_Sleep(100);
-   printf("%s: OK.\n", __FUNCTION__);
+   CIMAX_LOGI("OK.");
    return CIMAX_NO_ERROR;
 }
 
@@ -526,7 +537,7 @@ int32 CIMAX_Term(void)
 
    memset(&cimaxContext_g, 0, sizeof(cimaxContext_t));
 
-   printf("%s OK.\n", __FUNCTION__);
+   CIMAX_LOGI("OK");
 
    return status;
 }
@@ -727,7 +738,7 @@ int32 CIMAX_DataAvailable(uint8 slotId, int32 *result)
          (cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_MSB_POS]        != 0x00) ||
          (cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_LSB_POS]        != 0x01))
       {
-         printf("%s: Invalid response received!\n", __FUNCTION__);
+         CIMAX_LOGE("Invalid response received!");
          OS_MutexUnlock(cimaxContext_g.hIntMutex);
          return CIMAX_CAM_RESPONSE_ERROR;
       }
@@ -796,7 +807,7 @@ int32 CIMAX_GetStatusReg(uint8 slotId, uint8 *value)
        (cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_MSB_POS] != 0x00) ||
        (cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_LSB_POS] != 0x01))
    {
-      printf("%s: Invalid response received!\n", __FUNCTION__);
+      CIMAX_LOGE("Invalid response received!");
       OS_MutexUnlock(cimaxContext_g.hIntMutex);
       return CIMAX_CAM_RESPONSE_ERROR;
    }
@@ -854,7 +865,7 @@ int32 CIMAX_CAMReset(uint8 slotId)
       (cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_MSB_POS]        != 0x00) ||
       (cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_LSB_POS]        != 0x00))
    {
-      printf("%s: Invalid response received!\n", __FUNCTION__);
+      CIMAX_LOGE("Invalid response received!");
       OS_MutexUnlock(cimaxContext_g.hIntMutex);
       return CIMAX_CAM_RESPONSE_ERROR;
    }
@@ -908,7 +919,7 @@ int32 CIMAX_GetCIS(uint8 slotId, uint8 *cisBuff)
    if ((cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS]  != camStatus) ||
       (cimaxContext_g.responseBuff[CIMAX_CAM_PACKET_COUNTER_POS]      != CIMAX_CAM_PACKET_COUNTER_VALUE))
    {
-      printf("%s: Invalid response received!\n", __FUNCTION__);
+      CIMAX_LOGE("Invalid response received!");
       OS_MutexUnlock(cimaxContext_g.hIntMutex);
       return CIMAX_CAM_RESPONSE_ERROR;
    }
@@ -1000,7 +1011,7 @@ int32 CIMAX_WriteCor(uint8 slotId, uint16 addr, const uint8 *buffer, ...)
       return CIMAX_NO_ERROR;
    }
 
-   printf("%s: Invalid response received!\n", __FUNCTION__);
+   CIMAX_LOGE("Invalid response received!");
 
    OS_MutexUnlock(cimaxContext_g.hIntMutex);
 
@@ -1059,7 +1070,7 @@ int32 CIMAX_Negotiate(uint8 slotId, uint16 bufferSize)
       return negotiatedBufferSize;
    }
 
-   printf("%s: Invalid response received!\n", __FUNCTION__);
+   CIMAX_LOGE("Invalid response received!");
 
    OS_MutexUnlock(cimaxContext_g.hIntMutex);
 
@@ -1112,7 +1123,7 @@ int32 CIMAX_WriteLPDU(uint8 slotId, uint8 *buffer, uint16 numOfBytes)
       return CIMAX_NO_ERROR;
    }
 
-   printf("%s: Invalid response received!\n", __FUNCTION__);
+   CIMAX_LOGE("Invalid response received!");
 
    OS_MutexUnlock(cimaxContext_g.hIntMutex);
 
@@ -1161,7 +1172,7 @@ int32 CIMAX_ReadLPDU(uint8 slotId, uint8 *buffer, uint16 numOfBytes)
    if ((cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS]  != camStatus) ||
       (cimaxContext_g.responseBuff[CIMAX_CAM_PACKET_COUNTER_POS]      != CIMAX_CAM_PACKET_COUNTER_VALUE))
    {
-      printf("%s: Invalid response received!\n", __FUNCTION__);
+      CIMAX_LOGE("Invalid response received!");
       OS_MutexUnlock(cimaxContext_g.hIntMutex);
       return CIMAX_CAM_RESPONSE_ERROR;
    }
@@ -1197,7 +1208,7 @@ void *asyncEventsThreadFunction(void *params)
    uint8       slotId;
    uint8       intState;
 
-   printf ("%s: thread for handling asynchronous events created.\n", __FUNCTION__);
+   CIMAX_LOGI("thread for handling asynchronous events created");
    while (!cimaxContext_g.bStopReadThread)
    {
       /* INT access protection. */
@@ -1227,7 +1238,7 @@ void *asyncEventsThreadFunction(void *params)
 
       if (getResponse(CIMAX_CAM_RESPONSE_TIMEOUT_MS) < 0)
       {
-         printf("%s: Invalid GetEvt response length.\n", __FUNCTION__);
+         CIMAX_LOGE("Invalid GetEvt response length.");
          OS_MutexUnlock(cimaxContext_g.hIntMutex);
          continue;
       }
@@ -1249,8 +1260,8 @@ void *asyncEventsThreadFunction(void *params)
             {
                cimaxContext_g.camInserted[slotId] = FALSE;
             }
-            printf("%s: CamDet message received : 0x%02x 0x%02x 0x%02x 0x%02x 0x%02x.\n",
-                   __FUNCTION__, cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS],
+            CIMAX_LOGI("CamDet message received : 0x%02x 0x%02x 0x%02x 0x%02x 0x%02x",
+                   cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS],
                    cimaxContext_g.responseBuff[CIMAX_CAM_PACKET_COUNTER_POS],
                    cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_MSB_POS],
                    cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_LSB_POS],
@@ -1264,23 +1275,23 @@ void *asyncEventsThreadFunction(void *params)
                slotId ++;/* = CIMAX_CAM_SLOT_B_ID */
             }
             cimaxContext_g.camDataReady[slotId] = TRUE;  /* TODO. */
-            printf("%s: DataReady message received : 0x%02x 0x%02x 0x%02x 0x%02x.\n",
-                   __FUNCTION__, cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS],
+            CIMAX_LOGI("DataReady message received : 0x%02x 0x%02x 0x%02x 0x%02x",
+                   cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS],
                    cimaxContext_g.responseBuff[CIMAX_CAM_PACKET_COUNTER_POS],
                    cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_MSB_POS],
                    cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_LSB_POS]);
             break;
          case CIMAX_CAM_NO_EVT:
             /* Process NoEvt message. */
-            printf("%s: NoEvt message received : 0x%02x 0x%02x 0x%02x 0x%02x.\n",
-                   __FUNCTION__, cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS],
+            CIMAX_LOGE("NoEvt message received : 0x%02x 0x%02x 0x%02x 0x%02x.",
+                   cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS],
                    cimaxContext_g.responseBuff[CIMAX_CAM_PACKET_COUNTER_POS],
                    cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_MSB_POS],
                    cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_LSB_POS]);
             break;
          default:
-            printf("%s: ***** INVALID message received :0x%02x 0x%02x 0x%02x 0x%02x. *****\n",
-                   __FUNCTION__, cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS],
+            CIMAX_LOGE("***** INVALID message received :0x%02x 0x%02x 0x%02x 0x%02x. *****",
+                   cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS],
                   cimaxContext_g.responseBuff[CIMAX_CAM_PACKET_COUNTER_POS],
                   cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_MSB_POS],
                   cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_LSB_POS]);
@@ -1319,12 +1330,12 @@ int32 downloadFW(void)
    unsigned char *cimax_spidvb_211;
    int (*CIMax_GetFirmware)(unsigned char**, unsigned int*);
 
-   printf("Download CIMaX+ FW from %s lib\t:  ", FW_FILE_NAME);
+   CIMAX_LOGI("Download CIMaX+ FW from %s lib", FW_FILE_NAME);
 
    fwLibHandle = dlopen(FW_FILE_NAME, 0);
    if (fwLibHandle == NULL)
    {
-      printf("%s: Failed to load %s, error %s\n", __FUNCTION__, FW_FILE_NAME, dlerror());
+      CIMAX_LOGE("Failed to load %s, error %s", FW_FILE_NAME, dlerror());
       return CIMAX_ERROR;
    }
 
@@ -1332,21 +1343,21 @@ int32 downloadFW(void)
    *(void**)(&CIMax_GetFirmware) = dlsym(fwLibHandle, "CIMax_GetFirmware");
    if ((error = dlerror()) != NULL)
    {
-      printf("%s: Failed to load CIMax_GetFirmware function, error %s\n", __FUNCTION__, dlerror());
+      CIMAX_LOGE("Failed to load CIMax_GetFirmware function, error %s", dlerror());
       dlclose(fwLibHandle);
       return CIMAX_ERROR;
    }
 
    if (CIMax_GetFirmware(&cimax_spidvb_211, &length) != 0)
    {
-      printf("%s: CIMax_GetFirmware returned failure\n", __FUNCTION__);
+      CIMAX_LOGE("CIMax_GetFirmware returned failure");
       dlclose(fwLibHandle);
       return CIMAX_ERROR;
    }
 
    if (length < FW_END_ADDRESS)
    {
-      printf("%s: Firmware length not valid, expected %d, got %d\n", __FUNCTION__, FW_END_ADDRESS, length);
+      CIMAX_LOGE("Firmware length not valid, expected %d, got %d", FW_END_ADDRESS, length);
       dlclose(fwLibHandle);
       return CIMAX_ERROR;
    }
@@ -1366,7 +1377,7 @@ int32 downloadFW(void)
       if (CIMAX_WriteRegister(currAddr, bufferOut, packetSize) < 0)
       {
          /* CIMaX+ write error. */
-         printf("%s: write packet failed!\n", __FUNCTION__);
+         CIMAX_LOGE("write packet failed!");
 		 dlclose(fwLibHandle);
          return CIMAX_ERROR;
       }
@@ -1375,7 +1386,7 @@ int32 downloadFW(void)
       if (CIMAX_ReadRegister(currAddr, bufferIn, packetSize) < 0)
       {
          /* CIMaX+ read error */
-         printf("%s: read packet failed!\n", __FUNCTION__);
+         CIMAX_LOGE("read packet failed!");
 		 dlclose(fwLibHandle);
          return CIMAX_ERROR;
       }
@@ -1383,20 +1394,16 @@ int32 downloadFW(void)
       /* At the end, compare written and read data. */
       if ( memcmp( bufferOut, bufferIn, packetSize ) != 0 )
       {
-         printf("%s: read/write data mismatch error at address 0x%02x!\n", __FUNCTION__, currAddr );
+         CIMAX_LOGE("read/write data mismatch error at address 0x%02x!", currAddr);
 		 dlclose(fwLibHandle);
          return CIMAX_ERROR;
       }
       currAddr += packetSize;
-
-      /* Show progress. */
-      printf( (cnt++%2) ? ("\b\\") : ("\b/"));
-
    } while ( currAddr < (FW_END_ADDRESS+1) );
 
-   printf("\bOK.\n");
+   CIMAX_LOGI("FW Download Done");
 
-   printf("Load vector table \t\t\t\t:  ");
+   CIMAX_LOGI("Load vector table");
 
    /* Set current address. */
    currAddr = FW_VECTOR_TABLE_START_ADDRESS;
@@ -1415,7 +1422,7 @@ int32 downloadFW(void)
    if (CIMAX_WriteRegister(currAddr, bufferOut, packetSize) < 0)
    {
       /* CIMaX+ write error. */
-      printf("%s: write packet failed!\n", __FUNCTION__);
+      CIMAX_LOGE("write packet failed!");
       return CIMAX_ERROR;
    }
 
@@ -1423,39 +1430,39 @@ int32 downloadFW(void)
    if (CIMAX_ReadRegister(currAddr, bufferIn, packetSize) < 0)
    {
       /* CIMaX+ read error. */
-      printf("%s: read packet failed!\n", __FUNCTION__);
+      CIMAX_LOGE("read packet failed!");
       return CIMAX_ERROR;
    }
 
    /* At the end, compare written and read data. */
    if ( memcmp( bufferOut, bufferIn, packetSize ) != 0 )
    {
-      printf("%s: read/write data mismatch error at address 0x%02x!\n", __FUNCTION__, currAddr );
+      CIMAX_LOGE("read/write data mismatch error at address 0x%02x!", currAddr );
       return CIMAX_ERROR;
    }
 
-   printf("\bOK.\n");
+   CIMAX_LOGI("Vector table done");
 
-   printf("Checking BistRom \t\t\t\t:  ");
+   CIMAX_LOGI("Checking BistRom");
 
    /* Check BistRom */
    if ( checkBistRom( FW_START_ADDRESS, FW_END_ADDRESS, FWSign ) != 0x02 )
    {
-      printf( "%s: checking BistRom failed!\n", __FUNCTION__);
+      CIMAX_LOGE("checking BistRom failed!");
       return CIMAX_ERROR;
    }
 
-   printf("\bOK.\n");
+   CIMAX_LOGI("OK.");
 
-   printf("Start FW execution \t\t\t\t:  ");
+   CIMAX_LOGI("Start FW execution");
    /* Init command - indicates the end of boot sequence. */
    if ( initFW() != CIMAX_NO_ERROR )
    {
-      printf( "%s: init FW failed!\n" , __FUNCTION__);
+      CIMAX_LOGE("init FW failed!");
       return CIMAX_ERROR;
    }
 
-   printf("\bOK.\n");
+   CIMAX_LOGI("OK.");
    return CIMAX_NO_ERROR;
 }
 
@@ -1522,7 +1529,7 @@ int32 downloadCfg(void)
    uint32   cnt;
    uint8    buf[CIMAX_REGISTER_MAX_PAYLOAD_SIZE];
 
-   printf("Download CIMaX+ configuration(register settings): ");
+   CIMAX_LOGI("Download CIMaX+ configuration(register settings)");
 
    for (cnt=0; cnt < sizeof(spiRegSettings)/sizeof(regSettings_t); cnt++)
    {
@@ -1533,20 +1540,20 @@ int32 downloadCfg(void)
             if (CIMAX_ReadRegister(spiRegSettings[cnt].reg, buf, 1) < 0)
             {
                /* CIMaX+ read error. */
-               printf("FAILED at REG_OP_READ operation.\n");
+               CIMAX_LOGE("FAILED at REG_OP_READ operation.");
                return CIMAX_ERROR;
             }
-            //printf("Read operation: register 0x%04x = 0x%02x.\n", spiRegSettings[cnt].reg, buf[0]);
+            //CIMAX_LOGI("Read operation: register 0x%04x = 0x%02x.", spiRegSettings[cnt].reg, buf[0]);
             break;
          case REG_OP_WRITE:
             /* Write register. */
             if (CIMAX_WriteRegister(spiRegSettings[cnt].reg, (uint8 *)&spiRegSettings[cnt].val, 1) < 0)
             {
                /* CIMaX+ write error. */
-               printf("FAILED at REG_OP_WRITE operation.\n");
+               CIMAX_LOGE("FAILED at REG_OP_WRITE operation.");
                return CIMAX_ERROR;
             }
-            //printf("Write operation: register 0x%04x = 0x%02x.\n", spiRegSettings[cnt].reg, spiRegSettings[cnt].val);
+            //CIMAX_LOGI("Write operation: register 0x%04x = 0x%02x.", spiRegSettings[cnt].reg, spiRegSettings[cnt].val);
             break;
          case REG_OP_WAIT_TO_BE_SET:
             do
@@ -1554,11 +1561,11 @@ int32 downloadCfg(void)
                if (CIMAX_ReadRegister(spiRegSettings[cnt].reg, buf, 1) < 0)
                {
                   /* CIMaX+ read error. */
-                  printf("FAILED at REG_OP_WAIT_TO_BE_SET operation.\n");
+                  CIMAX_LOGE("FAILED at REG_OP_WAIT_TO_BE_SET operation.");
                   return CIMAX_ERROR;
                }
             }while ((buf[0] & spiRegSettings[cnt].val) != spiRegSettings[cnt].val);
-            //printf("Wait register to be set operation: register 0x%04x = 0x%02x.\n", spiRegSettings[cnt].reg, buf[0]);
+            //CIMAX_LOGI("Wait register to be set operation: register 0x%04x = 0x%02x.", spiRegSettings[cnt].reg, buf[0]);
             break;
          case REG_OP_WAIT_TO_BE_CLEARED:
             do
@@ -1566,11 +1573,11 @@ int32 downloadCfg(void)
                if (CIMAX_ReadRegister(spiRegSettings[cnt].reg, buf, 1) < 0)
                {
                   /* CIMaX+ read error. */
-                  printf("FAILED at REG_OP_WAIT_TO_BE_CLEARED operation.\n");
+                  CIMAX_LOGE("FAILED at REG_OP_WAIT_TO_BE_CLEARED operation.");
                   return CIMAX_ERROR;
                }
             }while ((buf[0] & spiRegSettings[cnt].val) != 0);
-            //printf("Wait register to be cleared operation: register 0x%04x = 0x%02x.\n", spiRegSettings[cnt].reg, buf[0]);
+            //CIMAX_LOGI("Wait register to be cleared operation: register 0x%04x = 0x%02x.", spiRegSettings[cnt].reg, buf[0]);
             break;
          case REG_OP_WAIT_EQUAL:
             do
@@ -1578,55 +1585,55 @@ int32 downloadCfg(void)
                if (CIMAX_ReadRegister(spiRegSettings[cnt].reg, buf, 1) < 0)
                {
                   /* CIMaX+ read error. */
-                  printf("FAILED at REG_OP_WAIT_EQUAL operation.\n");
+                  CIMAX_LOGE("FAILED at REG_OP_WAIT_EQUAL operation.");
                   return CIMAX_ERROR;
                }
             }while (buf[0] != spiRegSettings[cnt].val);
-            //printf("Wait register to be equal operation: register 0x%04x = 0x%02x.\n", spiRegSettings[cnt].reg, buf[0]);
+            //CIMAX_LOGI("Wait register to be equal operation: register 0x%04x = 0x%02x.", spiRegSettings[cnt].reg, buf[0]);
             break;
          case REG_OP_LOGICAL_AND:
             if (CIMAX_ReadRegister(spiRegSettings[cnt].reg, buf, 1) < 0)
             {
                /* CIMaX+ read error. */
-               printf("FAILED at REG_OP_LOGICAL_AND operation (reading).\n");
+               CIMAX_LOGE("FAILED at REG_OP_LOGICAL_AND operation (reading).");
                return CIMAX_ERROR;
             }
             buf[0] &=  spiRegSettings[cnt].val;
             if (CIMAX_WriteRegister(spiRegSettings[cnt].reg, buf, 1) < 0)
             {
                /* CIMaX+ write error. */
-               printf("FAILED at REG_OP_LOGICAL_AND operation (writing).\n");
+               CIMAX_LOGE("FAILED at REG_OP_LOGICAL_AND operation (writing).");
                return CIMAX_ERROR;
             }
-            //printf("Logical AND operation: register 0x%04x = 0x%02x.\n", spiRegSettings[cnt].reg, buf[0]);
+            //CIMAX_LOGI("Logical AND operation: register 0x%04x = 0x%02x.", spiRegSettings[cnt].reg, buf[0]);
             break;
          case REG_OP_LOGICAL_OR:
             if (CIMAX_ReadRegister(spiRegSettings[cnt].reg, buf, 1) < 0)
             {
                /* CIMaX+ read error. */
-               printf("FAILED at REG_OP_LOGICAL_OR operation (reading).\n");
+               CIMAX_LOGE("FAILED at REG_OP_LOGICAL_OR operation (reading).");
                return CIMAX_ERROR;
             }
             buf[0] |=  spiRegSettings[cnt].val;
             if (CIMAX_WriteRegister(spiRegSettings[cnt].reg, buf, 1) < 0)
             {
                /* CIMaX+ write error. */
-               printf("FAILED at REG_OP_LOGICAL_AND operation (writing).\n");
+               CIMAX_LOGE("FAILED at REG_OP_LOGICAL_AND operation (writing).");
                return CIMAX_ERROR;
             }
-            //printf("Logical OR operation: register 0x%04x = 0x%02x.\n", spiRegSettings[cnt].reg, buf[0]);
+            //CIMAX_LOGI("Logical OR operation: register 0x%04x = 0x%02x.", spiRegSettings[cnt].reg, buf[0]);
             break;
          case REG_OP_WAIT:
-            //printf("Wait for %d ms.\n", spiRegSettings[cnt].val);
+            //CIMAX_LOGI("Wait for %d ms.", spiRegSettings[cnt].val);
             OS_Sleep(spiRegSettings[cnt].val);
             break;
          default:
-            printf("\nInvalid operation 0x%02x!\n", spiRegSettings[cnt].op);
+            CIMAX_LOGE("Invalid operation 0x%02x!", spiRegSettings[cnt].op);
             return CIMAX_ERROR;
             break;
       }
    }
-   printf("OK.\n");
+   CIMAX_LOGI("OK.");
    return CIMAX_NO_ERROR;
 }
 
@@ -1754,32 +1761,32 @@ int32 accessCAM(uint8 slotId, uint8 cmd, uint8 *bufferOut, uint16 numOfBytes)
 
    if ((slotId << CIMAX_CAM_SLOT_BIT_POSITION) != (cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS] & CIMAX_CAM_SLOT_MASK))
    {
-      printf("%s: ***** slot MISMATCH (%d instead of %d)! *****\n", __FUNCTION__,
+      CIMAX_LOGE("***** slot MISMATCH (%d instead of %d)! *****",
             (cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS] >> CIMAX_CAM_SLOT_BIT_POSITION), slotId);
    }
 
    /* Check response from CIMax+. */
    if (responseCamNoCam(slotId) == TRUE)
    {
-      printf("%s: CAMNoCAM %d received!\n", __FUNCTION__, slotId);
+      CIMAX_LOGE("CAMNoCAM %d received!", slotId);
       return CIMAX_NO_CAM_ERROR;
    }
 
    if (responseCamError(slotId) == TRUE)
    {
-      printf("%s: CAMError %d received!\n", __FUNCTION__, slotId);
+      CIMAX_LOGE("CAMError %d received!", slotId);
       return CIMAX_CAM_ERROR;
    }
 
    if (responseCamWriteBusy(slotId) == TRUE)
    {
-      printf("%s: CAMWriteBusy %d received!\n", __FUNCTION__, slotId);
+      CIMAX_LOGE("CAMWriteBusy %d received!", slotId);
       return CIMAX_CAM_WRITE_BUSY_ERROR;
    }
 
    if (responseCamCmdPending(slotId) == TRUE)
    {
-      printf("%s: CAMCmdPending %d received!\n", __FUNCTION__, slotId);
+      CIMAX_LOGI("CAMCmdPending %d received!", slotId);
       return CIMAX_CAM_CMD_PENDING;
    }
 
@@ -1854,42 +1861,42 @@ BOOL responseCamError(uint8 slotId)
       receivedErrorNumber = receivedErrorNumber << 8;
       receivedErrorNumber |= cimaxContext_g.responseBuff[CIMAX_CAM_SECOND_DATA_BYTE_POS];
 
-      printf("%s: CAMError %d received: ", __FUNCTION__, slotId);
+      CIMAX_LOGE("CAMError %d received", slotId);
 
       switch(receivedErrorNumber)
       {
       case CAMERROR_RESET:
-         printf("CAM not ready!\n");
+         CIMAX_LOGE("CAM not ready!");
          break;
       case CAMERROR_CIS_BUFFER:
-         printf("CIS buffer not allocated!\n");
+         CIMAX_LOGE("CIS buffer not allocated!");
          break;
       case CAMERROR_CIS_BAD_SIZE:
-         printf("Bad CIS size (> 512 bytes)!\n");
+         CIMAX_LOGE("Bad CIS size (> 512 bytes)!");
          break;
       case CAMERROR_CIS_CAM_NOT_ACTIVATED:
-         printf("CAM not activated!\n");
+         CIMAX_LOGE("CAM not activated!");
          break;
       case CAMERROR_COR_CAM_NOT_READY:
-         printf("CAM not ready after software reset during write COR process!\n");
+         CIMAX_LOGE("CAM not ready after software reset during write COR process!");
          break;
       case CAMERROR_COR_VALUE_CHECKING:
-         printf("Checking of COR value failed!\n");
+         CIMAX_LOGE("Checking of COR value failed!");
          break;
       case CAMERROR_NEGOTIATE_NOT_RESPONDING:
-         printf("CAM not responding after SR bit is raised during buffer negociation phase!\n");
+         CIMAX_LOGE("CAM not responding after SR bit is raised during buffer negociation phase!");
          break;
       case CAMERROR_NEGOTIATE_SIZE_LENGTH:
-         printf("CAM buffer size length <> 2!\n");
+         CIMAX_LOGE("CAM buffer size length <> 2!");
          break;
       case CAMERROR_NEGOTIATE_NOT_READY:
-         printf("CAM not ready to accept new buffer size negotiate during buffer negociation phase!\n");
+         CIMAX_LOGE("CAM not ready to accept new buffer size negotiate during buffer negociation phase!");
          break;
       case CAMERROR_LPDU_NOT_AVAILABLE:
-         printf("LPDU not available!\n");
+         CIMAX_LOGE("LPDU not available!");
          break;
       default:
-         printf("unknown error 0x%04x!\n", receivedErrorNumber);
+         CIMAX_LOGE("unknown error 0x%04x!", receivedErrorNumber);
          break;
       }
 
@@ -2012,7 +2019,7 @@ int32 getResponse(uint32 timeout)
    /* Check if all bytes of response header are read. */
    if( numOfBytesRead != CIMAX_REGISTER_HEADER_SIZE )
    {
-      printf( "%s: header reading error!\n", __FUNCTION__);
+      CIMAX_LOGE("header reading error!");
       return CIMAX_SPI_COMM_ERROR;
    }
 
@@ -2034,7 +2041,7 @@ int32 getResponse(uint32 timeout)
             /* Check if all bytes of response are read. */
             if( numOfBytesRead != CIMAX_REGISTER_HEADER_SIZE + cimaxContext_g.responseBuff[CIMAX_REGISTER_NUM_OF_REGS_POS])
             {
-               printf( "%s: register response payload reading error!\n", __FUNCTION__);
+               CIMAX_LOGE("register response payload reading error!");
                return CIMAX_SPI_COMM_ERROR;
             }
          }
@@ -2066,15 +2073,15 @@ int32 getResponse(uint32 timeout)
             /* Check if all bytes of response are read. */
             if( numOfBytesRead != CIMAX_REGISTER_HEADER_SIZE + dataLen )
             {
-               printf( "%s: CAM response payload reading error!\n", __FUNCTION__);
+               CIMAX_LOGE("CAM response payload reading error!");
                return CIMAX_SPI_COMM_ERROR;
             }
          }
          retVal = numOfBytesRead;
          break;
       default:
-         printf( "%s: ***** invalid response!:0x%02x 0x%02x 0x%02x 0x%02x. *****\n",
-                   __FUNCTION__, cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS],
+         CIMAX_LOGE("***** invalid response!:0x%02x 0x%02x 0x%02x 0x%02x. *****",
+                  cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS],
                   cimaxContext_g.responseBuff[CIMAX_CAM_PACKET_COUNTER_POS],
                   cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_MSB_POS],
                   cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_LSB_POS]);
@@ -2117,6 +2124,14 @@ int32 CIMAX_SetChannelInput(uint8 inputCH, routeId_t routeId)
    if ((inputCH != 0) && (inputCH != 1))
       return CIMAX_ERROR;
 
+   if (!cimaxContext_g.initialized)
+   {
+      CIMAX_LOGE("CIMax driver is not initialized");
+      return CIMAX_ERROR;
+   }
+
+   CIMAX_LOGI("inputCH = %d, routeId = %d", inputCH, routeId);
+
    CIMAX_ReadRegister(IN_SEL, &oldInSelect, 1);
 
    newInSelect = oldInSelect;
@@ -2150,6 +2165,7 @@ int32 CIMAX_SetChannelInput(uint8 inputCH, routeId_t routeId)
    if (newInSelect == oldInSelect)
    {
       /* No changes in the path, avoid changing the input */
+      CIMAX_LOGI("Path already configured");
       return CIMAX_NO_ERROR;
    }
 
@@ -2203,8 +2219,19 @@ int32 CIMAX_SetSlotInput(uint8 slotId, routeId_t routeId)
    if (slotId >= CIMAX_CAM_MAX_SLOT_NUM)
       return CIMAX_INVALID_SLOT_ID_ERROR;
 
+   if (!cimaxContext_g.initialized)
+   {
+      CIMAX_LOGE("CIMax driver is not initialized");
+      return CIMAX_ERROR;
+   }
+
    if (!cimaxContext_g.camInserted[slotId])
+   {
+      CIMAX_LOGE("CAM is not inserted");
       return CIMAX_NO_CAM_ERROR;
+   }
+
+   CIMAX_LOGI("slotId = %d, routeId = %d", slotId, routeId);
 
    CIMAX_ReadRegister(ROUTER_CAM_MOD, &value, 1);
 
@@ -2260,6 +2287,14 @@ int32 CIMAX_SetChannelOutput(uint8 outputCH, routeId_t routeId)
 
    if ((outputCH != 0) && (outputCH != 1))
       return CIMAX_ERROR;
+
+   if (!cimaxContext_g.initialized)
+   {
+      CIMAX_LOGE("CIMax driver is not initialized");
+      return CIMAX_ERROR;
+   }
+
+   CIMAX_LOGI("outputCH = %d, routeId = %d", outputCH, routeId);
 
    CIMAX_ReadRegister(ROUTER_CAM_CH, &value, 1);
 
