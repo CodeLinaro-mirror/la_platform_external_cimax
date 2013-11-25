@@ -2089,33 +2089,69 @@ int32 getResponse(uint32 timeout)
 * @ingroup     CIMaX_Globals
 *
 * @brief       Route TS input to internal CImax channels.
-*              The function assumes that we use 2 serial inputs (TS0 and TS1)
-*              to CIMax. This function allows routing TS0 and TS1 to one of the
-*              internal input channals of CIMax.
+*              This function allows routing of one of the TS inputs to one
+*              of the two internal input channals of CIMax.
 *
 *              The default power-up configuration is TS0 routed to channel0 and
 *              TS1 routed to channel1.
 *
 * @param       inputCH - CIMax internal channel number (0 or 1)
-* @param       routeId - TS input to route to the channel, either TS0, TS1 or
-*                        NONE to totally disable the input to a channel.
+* @param       routeId - TS input to route to the channel.
+*                        Use CIMAX_ROUTE_NONE to totally disable the input to a channel.
 *
 * @return      CIMAX_NO_ERROR if successfull, CIMAX_ERROR if failure.
 */
 int32 CIMAX_SetChannelInput(uint8 inputCH, routeId_t routeId)
 {
    uint8 value;
-   uint8 oldValue;
+   uint8 oldInSelect;
+   uint8 newInSelect;
 
    if ((routeId != CIMAX_ROUTE_TS_0_ID) &&
       (routeId != CIMAX_ROUTE_TS_1_ID) &&
+      (routeId != CIMAX_ROUTE_TS_2_ID) &&
+      (routeId != CIMAX_ROUTE_TS_3_ID) &&
       (routeId != CIMAX_ROUTE_NONE))
       return CIMAX_ERROR;
 
    if ((inputCH != 0) && (inputCH != 1))
       return CIMAX_ERROR;
 
-   CIMAX_ReadRegister(IN_SEL, &oldValue, 1);
+   CIMAX_ReadRegister(IN_SEL, &oldInSelect, 1);
+
+   newInSelect = oldInSelect;
+   if (inputCH == 0)
+   {
+      newInSelect = newInSelect & 0xF0;
+
+      if (routeId == CIMAX_ROUTE_TS_0_ID)
+         newInSelect |= 0x4;
+      else if (routeId == CIMAX_ROUTE_TS_1_ID)
+         newInSelect |= 0x5;
+      else if (routeId == CIMAX_ROUTE_TS_2_ID)
+         newInSelect |= 0x6;
+      else if (routeId == CIMAX_ROUTE_TS_3_ID)
+         newInSelect |= 0x7;
+   }
+   else
+   {
+      newInSelect = newInSelect & 0x0F;
+
+      if (routeId == CIMAX_ROUTE_TS_0_ID)
+         newInSelect |= 0x40;
+      else if (routeId == CIMAX_ROUTE_TS_1_ID)
+         newInSelect |= 0x50;
+      else if (routeId == CIMAX_ROUTE_TS_2_ID)
+         newInSelect |= 0x60;
+      else if (routeId == CIMAX_ROUTE_TS_3_ID)
+         newInSelect |= 0x70;
+   }
+
+   if (newInSelect == oldInSelect)
+   {
+      /* No changes in the path, avoid changing the input */
+      return CIMAX_NO_ERROR;
+   }
 
    /* disable input */
    value = 0;
@@ -2135,27 +2171,7 @@ int32 CIMAX_SetChannelInput(uint8 inputCH, routeId_t routeId)
    CIMAX_WriteRegister(P2S_CH1_CTRL, &value, 1);
 
    /* configure new TS sources */
-   value = oldValue;
-   if (inputCH == 0)
-   {
-      value = value & 0xF0;
-
-      if (routeId == CIMAX_ROUTE_TS_0_ID)
-         value |= 0x4;
-      else if (routeId == CIMAX_ROUTE_TS_1_ID)
-         value |= 0x5;
-   }
-   else
-   {
-      value = value & 0x0F;
-
-      if (routeId == CIMAX_ROUTE_TS_0_ID)
-         value |= 0x40;
-      else if (routeId == CIMAX_ROUTE_TS_1_ID)
-         value |= 0x50;
-   }
-
-   CIMAX_WriteRegister(IN_SEL, &value, 1);
+   CIMAX_WriteRegister(IN_SEL, &newInSelect, 1);
 
    /* reset clock switches */
    value = 0xFF;
