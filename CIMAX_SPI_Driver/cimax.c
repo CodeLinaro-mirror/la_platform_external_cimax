@@ -389,7 +389,7 @@ static regSettings_t spiRegSettings[] = {
 
    /** Set In/Out. */
    {ROUTER_CAM_CH,   0x21, REG_OP_WRITE},          /** Route Channel 0 in to Channel 0 out (bypass), Channel 1 in to Channel 1 out (bypass). */
-   {OUT_SEL,         0x06, REG_OP_WRITE},          /** Set Out1=P2S0, Out2=P2S1. */
+   {OUT_SEL,         0xC6, REG_OP_WRITE},          /** Set Out1=P2S0, Out2=P2S1. Clocks inversed */
    {IN_SEL,          0x54, REG_OP_WRITE},          /** Input Ch0=Serial, Ch1=Serial. */
 };
 
