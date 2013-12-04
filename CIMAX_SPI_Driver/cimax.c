@@ -309,8 +309,10 @@ typedef struct {
 */
 typedef struct
 {
-   /* Indication whether the driver was initialized */
-   BOOL           initialized;
+   /* Reference counter for driver initialization */
+   uint8          initRefCount;
+   /* Mutex protecting against initialization reference counter */
+   osMutex_t*     hInitLock;
    /** Active state of CIMaX+ INT pin. */
    uint8          intActiveState;
    /** Read thread handle. */
@@ -412,9 +414,13 @@ static BOOL    responseCamError(uint8 slotId);
 static BOOL    responseCamWriteBusy(uint8 slotId);
 static BOOL    responseCamCmdPending(uint8 slotId);
 static int32   getResponse(uint32 timeout);
+static void    resetState(void);
 #ifdef _DEBUG
 static void    printData(char* functionName, uint8 *buffer, int32 numOfBytes);
 #endif
+
+static void __attribute__((constructor)) so_load(void);
+static void __attribute__((destructor)) so_unload(void);
 
 /**************************************************************************//**
 * @defgroup CIMaX_Globals CIMaX+ Global Functions Definitions
@@ -438,7 +444,16 @@ int32 CIMAX_Init(void)
    spiInitParams_t   spiInitParams;
    uint32            i = 0;
 
-   memset(&cimaxContext_g, 0, sizeof(cimaxContext_t));
+   OS_MutexLock(cimaxContext_g.hInitLock);
+   if (cimaxContext_g.initRefCount)
+   {
+      CIMAX_LOGE("Driver already initialized");
+      cimaxContext_g.initRefCount++;
+      OS_MutexUnlock(cimaxContext_g.hInitLock);
+      return CIMAX_NO_ERROR;
+   }
+
+   resetState();
 
    /* Initialize SPI interface used for communication with CIMaX+. */
    spiInitParams.clock  = CIMAX_SPI_CLOCK_1MHZ;
@@ -446,6 +461,7 @@ int32 CIMAX_Init(void)
    if (CIMAX_SPI_Init(&spiInitParams) != CIMAX_NO_ERROR)
    {
       CIMAX_LOGE("SPI init failed.");
+      OS_MutexUnlock(cimaxContext_g.hInitLock);
       return CIMAX_ERROR;
    }
 
@@ -453,6 +469,7 @@ int32 CIMAX_Init(void)
    if (CIMAX_PIO_Init() != CIMAX_NO_ERROR)
    {
       CIMAX_LOGE("PIO init failed.");
+      OS_MutexUnlock(cimaxContext_g.hInitLock);
       CIMAX_Term();
       return CIMAX_ERROR;
    }
@@ -471,6 +488,7 @@ int32 CIMAX_Init(void)
    if(cimaxContext_g.hIntMutex == NULL)
    {
       CIMAX_LOGE("hIntMutex init failed.");
+      OS_MutexUnlock(cimaxContext_g.hInitLock);
       CIMAX_Term();
       return CIMAX_ERROR;
    }
@@ -478,6 +496,7 @@ int32 CIMAX_Init(void)
    /* Download FW. */
    if (downloadFW() != CIMAX_NO_ERROR)
    {
+      OS_MutexUnlock(cimaxContext_g.hInitLock);
       CIMAX_Term();
       return CIMAX_ERROR;
    }
@@ -485,6 +504,7 @@ int32 CIMAX_Init(void)
    /* Download configuration. */
    if (downloadCfg() != CIMAX_NO_ERROR)
    {
+      OS_MutexUnlock(cimaxContext_g.hInitLock);
       CIMAX_Term();
       return CIMAX_ERROR;
    }
@@ -495,10 +515,13 @@ int32 CIMAX_Init(void)
    if (cimaxContext_g.hReadThread == NULL)
    {
       CIMAX_LOGE("hReadThread init failed.");
+      OS_MutexUnlock(cimaxContext_g.hInitLock);
       CIMAX_Term();
       return CIMAX_ERROR;
    }
-   cimaxContext_g.initialized = 1;
+
+   cimaxContext_g.initRefCount++;
+   OS_MutexUnlock(cimaxContext_g.hInitLock);
    OS_Sleep(100);
    CIMAX_LOGI("OK.");
    return CIMAX_NO_ERROR;
@@ -516,6 +539,22 @@ int32 CIMAX_Init(void)
 int32 CIMAX_Term(void)
 {
    int32    status = CIMAX_NO_ERROR;
+
+   OS_MutexLock(cimaxContext_g.hInitLock);
+   if (!cimaxContext_g.initRefCount)
+   {
+      CIMAX_LOGE("CIMax driver is not initialized");
+      OS_MutexUnlock(cimaxContext_g.hInitLock);
+      return CIMAX_ERROR;
+   }
+
+   cimaxContext_g.initRefCount--;
+   if (cimaxContext_g.initRefCount)
+   {
+      CIMAX_LOGE("Driver still used");
+      OS_MutexUnlock(cimaxContext_g.hInitLock);
+      return CIMAX_NO_ERROR;
+   }
 
    /* Stop read thread. */
    if (cimaxContext_g.hReadThread != NULL)
@@ -535,9 +574,10 @@ int32 CIMAX_Term(void)
    CIMAX_PIO_Term();
    CIMAX_SPI_Term();
 
-   memset(&cimaxContext_g, 0, sizeof(cimaxContext_t));
+   resetState();
 
    CIMAX_LOGI("OK");
+   OS_MutexUnlock(cimaxContext_g.hInitLock);
 
    return status;
 }
@@ -1190,9 +1230,327 @@ int32 CIMAX_ReadLPDU(uint8 slotId, uint8 *buffer, uint16 numOfBytes)
    return dataSize;
 }
 
+/**
+* @ingroup     CIMaX_Globals
+*
+* @brief       Route TS input to internal CImax channels.
+*              This function allows routing of one of the TS inputs to one
+*              of the two internal input channals of CIMax.
+*
+*              The default power-up configuration is TS0 routed to channel0 and
+*              TS1 routed to channel1.
+*
+* @param       inputCH - CIMax internal channel number (0 or 1)
+* @param       routeId - TS input to route to the channel.
+*                        Use CIMAX_ROUTE_NONE to totally disable the input to a channel.
+*
+* @return      CIMAX_NO_ERROR if successfull, CIMAX_ERROR if failure.
+*/
+int32 CIMAX_SetChannelInput(uint8 inputCH, routeId_t routeId)
+{
+   uint8 value;
+   uint8 oldInSelect;
+   uint8 newInSelect;
+
+   if ((routeId != CIMAX_ROUTE_TS_0_ID) &&
+      (routeId != CIMAX_ROUTE_TS_1_ID) &&
+      (routeId != CIMAX_ROUTE_TS_2_ID) &&
+      (routeId != CIMAX_ROUTE_TS_3_ID) &&
+      (routeId != CIMAX_ROUTE_NONE))
+      return CIMAX_ERROR;
+
+   if ((inputCH != 0) && (inputCH != 1))
+      return CIMAX_ERROR;
+
+   if (!cimaxContext_g.initRefCount)
+   {
+      CIMAX_LOGE("CIMax driver is not initialized");
+      return CIMAX_ERROR;
+   }
+
+   CIMAX_LOGI("inputCH = %d, routeId = %d", inputCH, routeId);
+
+   CIMAX_ReadRegister(IN_SEL, &oldInSelect, 1);
+
+   newInSelect = oldInSelect;
+   if (inputCH == 0)
+   {
+      newInSelect = newInSelect & 0xF0;
+
+      if (routeId == CIMAX_ROUTE_TS_0_ID)
+         newInSelect |= 0x4;
+      else if (routeId == CIMAX_ROUTE_TS_1_ID)
+         newInSelect |= 0x5;
+      else if (routeId == CIMAX_ROUTE_TS_2_ID)
+         newInSelect |= 0x6;
+      else if (routeId == CIMAX_ROUTE_TS_3_ID)
+         newInSelect |= 0x7;
+   }
+   else
+   {
+      newInSelect = newInSelect & 0x0F;
+
+      if (routeId == CIMAX_ROUTE_TS_0_ID)
+         newInSelect |= 0x40;
+      else if (routeId == CIMAX_ROUTE_TS_1_ID)
+         newInSelect |= 0x50;
+      else if (routeId == CIMAX_ROUTE_TS_2_ID)
+         newInSelect |= 0x60;
+      else if (routeId == CIMAX_ROUTE_TS_3_ID)
+         newInSelect |= 0x70;
+   }
+
+   if (newInSelect == oldInSelect)
+   {
+      /* No changes in the path, avoid changing the input */
+      CIMAX_LOGI("Path already configured");
+      return CIMAX_NO_ERROR;
+   }
+
+   /* disable input */
+   value = 0;
+   CIMAX_WriteRegister(IN_SEL, &value, 1);
+
+   /* reset internal FIFOs */
+   value = 0xFF;
+   CIMAX_WriteRegister(FIFO_CTRL, &value, 1);
+
+   /* reset S2P and P2S blocks */
+   value = 0x23;
+   CIMAX_WriteRegister(S2P_CH0_CTRL, &value, 1);
+   CIMAX_WriteRegister(S2P_CH1_CTRL, &value, 1);
+
+   value = 0x49;
+   CIMAX_WriteRegister(P2S_CH0_CTRL, &value, 1);
+   CIMAX_WriteRegister(P2S_CH1_CTRL, &value, 1);
+
+   /* configure new TS sources */
+   CIMAX_WriteRegister(IN_SEL, &newInSelect, 1);
+
+   /* reset clock switches */
+   value = 0xFF;
+   CIMAX_WriteRegister(RESET_CLK_SWITCH_0, &value, 1);
+   CIMAX_WriteRegister(RESET_CLK_SWITCH_1, &value, 1);
+
+   return CIMAX_NO_ERROR;
+}
+
+/**
+* @ingroup     CIMaX_Globals
+*
+* @brief       Route TS input to CAM-A or CAM-B.
+*              Each CAM (slot) may get its input from different sources, either directly
+*              from channal0/channel1 inputs, other CAM (daisy chain) or disable input
+*              to the CAM.
+*              Note that when CAM is not present, input is automatically disabled.
+*              This function should be called only when CAM is present.
+*
+* @param       slotId - slot (CAM) to configure its input.
+* @param       routeId - the input to route to the CAM.
+*
+* @return      CIMAX_NO_ERROR if successfull, CIMAX_ERROR if failure.
+*/
+int32 CIMAX_SetSlotInput(uint8 slotId, routeId_t routeId)
+{
+   uint8 value;
+
+   if (slotId >= CIMAX_CAM_MAX_SLOT_NUM)
+      return CIMAX_INVALID_SLOT_ID_ERROR;
+
+   if (!cimaxContext_g.initRefCount)
+   {
+      CIMAX_LOGE("CIMax driver is not initialized");
+      return CIMAX_ERROR;
+   }
+
+   if (!cimaxContext_g.camInserted[slotId])
+   {
+      CIMAX_LOGE("CAM is not inserted");
+      return CIMAX_NO_CAM_ERROR;
+   }
+
+   CIMAX_LOGI("slotId = %d, routeId = %d", slotId, routeId);
+
+   CIMAX_ReadRegister(ROUTER_CAM_MOD, &value, 1);
+
+   if (slotId == CIMAX_CAM_SLOT_A_ID)
+   {
+      value &= 0xF0;
+      if (routeId == CIMAX_ROUTE_CH_0_ID)
+         value |= 0x01;
+      else if (routeId == CIMAX_ROUTE_CH_1_ID)
+         value |= 0x02;
+      else if (routeId == CIMAX_ROUTE_CAM_B_ID)
+         value |= 0x05;
+      else if (routeId != CIMAX_ROUTE_NONE)
+         return CIMAX_ERROR;
+   }
+   else
+   {
+      value &= 0x0F;
+      if (routeId == CIMAX_ROUTE_CH_0_ID)
+         value |= 0x10;
+      else if (routeId == CIMAX_ROUTE_CH_1_ID)
+         value |= 0x20;
+      else if (routeId == CIMAX_ROUTE_CAM_A_ID)
+         value |= 0x50;
+      else if (routeId != CIMAX_ROUTE_NONE)
+         return CIMAX_ERROR;
+   }
+
+   CIMAX_WriteRegister(ROUTER_CAM_MOD, &value, 1);
+
+   return CIMAX_NO_ERROR;
+}
+
+/**
+* @ingroup     CIMaX_Globals
+*
+* @brief       Configure CIMax output.
+*              The function assumes that we use 2 serial outputs (TS0 and TS1)
+*              from CIMax. This function configures what will be output on each TS out,
+*              either channel0/1 (bypass mode), CAM-A/B (pass-through mode) or disabled.
+*
+*              The default power-up configuration is channel0 output on TS0 and
+*              channel1 output on TS1 (bypass mode).
+*
+* @param       outputCH - CIMax output channel number (0 or 1)
+* @param       routeId - TS to route to the output channel.
+*
+* @return      CIMAX_NO_ERROR if successfull, CIMAX_ERROR if failure.
+*/
+int32 CIMAX_SetChannelOutput(uint8 outputCH, routeId_t routeId)
+{
+   uint8 value;
+
+   if ((outputCH != 0) && (outputCH != 1))
+      return CIMAX_ERROR;
+
+   if (!cimaxContext_g.initRefCount)
+   {
+      CIMAX_LOGE("CIMax driver is not initialized");
+      return CIMAX_ERROR;
+   }
+
+   CIMAX_LOGI("outputCH = %d, routeId = %d", outputCH, routeId);
+
+   CIMAX_ReadRegister(ROUTER_CAM_CH, &value, 1);
+
+   if (outputCH == 0)
+   {
+      value &= 0xF0;
+      switch (routeId)
+      {
+         case CIMAX_ROUTE_CH_0_ID:
+            value = 0x01;
+            break;
+         case CIMAX_ROUTE_CH_1_ID:
+            value = 0x02;
+            break;
+         case CIMAX_ROUTE_CAM_A_ID:
+            value = 0x00;
+            break;
+         case CIMAX_ROUTE_CAM_B_ID:
+            value = 0x05;
+            break;
+         case CIMAX_ROUTE_NONE:
+            value = 0x08;
+            break;
+         default:
+            return CIMAX_ERROR;
+      }
+   }
+   else
+   {
+      value &= 0x0F;
+      switch (routeId)
+      {
+         case CIMAX_ROUTE_CH_0_ID:
+            value = 0x10;
+            break;
+         case CIMAX_ROUTE_CH_1_ID:
+            value = 0x20;
+            break;
+         case CIMAX_ROUTE_CAM_A_ID:
+            value = 0x50;
+            break;
+         case CIMAX_ROUTE_CAM_B_ID:
+            value = 0x00;
+            break;
+         case CIMAX_ROUTE_NONE:
+            value = 0x08;
+            break;
+         default:
+            return CIMAX_ERROR;
+      }
+   }
+
+   CIMAX_WriteRegister(ROUTER_CAM_CH, &value, 1);
+
+   return CIMAX_NO_ERROR;
+}
+
 /******************************************************************************
 *  Internal helpers
 ******************************************************************************/
+
+/**
+* @ingroup     CIMaX_Globals
+*
+* @brief       One-time initialization on library loading.
+*
+* @param       params      None.
+*
+* @return      None.
+*/
+static void so_load(void)
+{
+   CIMAX_LOGE("CIMax Driver Lib Loaded, %s, %s",
+      __DATE__, __TIME__);
+   cimaxContext_g.initRefCount = 0;
+
+   cimaxContext_g.hInitLock = OS_MutexCreate();
+   if(cimaxContext_g.hInitLock == NULL)
+   {
+      CIMAX_LOGE("hInitLock init failed.");
+   }
+}
+
+/**
+* @ingroup     CIMaX_Globals
+*
+* @brief       One-time de-initialization on library unloading.
+*
+* @param       params      None.
+*
+* @return      None.
+*/
+static void so_unload(void)
+{
+   CIMAX_LOGE("CIMax Driver Lib Un Loaded");
+   OS_MutexDelete(cimaxContext_g.hInitLock);
+}
+
+/**
+* @ingroup     CIMaX_Globals
+*
+* @brief       Reset CIMaX driver internal data-structure.
+*
+* @param       none
+*
+* @return      none.
+*/
+static void resetState(void)
+{
+   cimaxContext_g.hReadThread = NULL;
+   cimaxContext_g.bStopReadThread = FALSE;
+   cimaxContext_g.hIntMutex = NULL;
+   memset(cimaxContext_g.camInserted, 0, sizeof(cimaxContext_g.camInserted));
+   memset(cimaxContext_g.camDataReady, 0, sizeof(cimaxContext_g.camDataReady));
+   memset(cimaxContext_g.responseBuff, 0, sizeof(cimaxContext_g.responseBuff));
+   memset(cimaxContext_g.irqEnabled, 0, sizeof(cimaxContext_g.irqEnabled));
+}
+
 /**
 * @ingroup     CIMaX_Globals
 *
@@ -2092,262 +2450,3 @@ int32 getResponse(uint32 timeout)
    return retVal;
 }
 
-/**
-* @ingroup     CIMaX_Globals
-*
-* @brief       Route TS input to internal CImax channels.
-*              This function allows routing of one of the TS inputs to one
-*              of the two internal input channals of CIMax.
-*
-*              The default power-up configuration is TS0 routed to channel0 and
-*              TS1 routed to channel1.
-*
-* @param       inputCH - CIMax internal channel number (0 or 1)
-* @param       routeId - TS input to route to the channel.
-*                        Use CIMAX_ROUTE_NONE to totally disable the input to a channel.
-*
-* @return      CIMAX_NO_ERROR if successfull, CIMAX_ERROR if failure.
-*/
-int32 CIMAX_SetChannelInput(uint8 inputCH, routeId_t routeId)
-{
-   uint8 value;
-   uint8 oldInSelect;
-   uint8 newInSelect;
-
-   if ((routeId != CIMAX_ROUTE_TS_0_ID) &&
-      (routeId != CIMAX_ROUTE_TS_1_ID) &&
-      (routeId != CIMAX_ROUTE_TS_2_ID) &&
-      (routeId != CIMAX_ROUTE_TS_3_ID) &&
-      (routeId != CIMAX_ROUTE_NONE))
-      return CIMAX_ERROR;
-
-   if ((inputCH != 0) && (inputCH != 1))
-      return CIMAX_ERROR;
-
-   if (!cimaxContext_g.initialized)
-   {
-      CIMAX_LOGE("CIMax driver is not initialized");
-      return CIMAX_ERROR;
-   }
-
-   CIMAX_LOGI("inputCH = %d, routeId = %d", inputCH, routeId);
-
-   CIMAX_ReadRegister(IN_SEL, &oldInSelect, 1);
-
-   newInSelect = oldInSelect;
-   if (inputCH == 0)
-   {
-      newInSelect = newInSelect & 0xF0;
-
-      if (routeId == CIMAX_ROUTE_TS_0_ID)
-         newInSelect |= 0x4;
-      else if (routeId == CIMAX_ROUTE_TS_1_ID)
-         newInSelect |= 0x5;
-      else if (routeId == CIMAX_ROUTE_TS_2_ID)
-         newInSelect |= 0x6;
-      else if (routeId == CIMAX_ROUTE_TS_3_ID)
-         newInSelect |= 0x7;
-   }
-   else
-   {
-      newInSelect = newInSelect & 0x0F;
-
-      if (routeId == CIMAX_ROUTE_TS_0_ID)
-         newInSelect |= 0x40;
-      else if (routeId == CIMAX_ROUTE_TS_1_ID)
-         newInSelect |= 0x50;
-      else if (routeId == CIMAX_ROUTE_TS_2_ID)
-         newInSelect |= 0x60;
-      else if (routeId == CIMAX_ROUTE_TS_3_ID)
-         newInSelect |= 0x70;
-   }
-
-   if (newInSelect == oldInSelect)
-   {
-      /* No changes in the path, avoid changing the input */
-      CIMAX_LOGI("Path already configured");
-      return CIMAX_NO_ERROR;
-   }
-
-   /* disable input */
-   value = 0;
-   CIMAX_WriteRegister(IN_SEL, &value, 1);
-
-   /* reset internal FIFOs */
-   value = 0xFF;
-   CIMAX_WriteRegister(FIFO_CTRL, &value, 1);
-
-   /* reset S2P and P2S blocks */
-   value = 0x23;
-   CIMAX_WriteRegister(S2P_CH0_CTRL, &value, 1);
-   CIMAX_WriteRegister(S2P_CH1_CTRL, &value, 1);
-
-   value = 0x49;
-   CIMAX_WriteRegister(P2S_CH0_CTRL, &value, 1);
-   CIMAX_WriteRegister(P2S_CH1_CTRL, &value, 1);
-
-   /* configure new TS sources */
-   CIMAX_WriteRegister(IN_SEL, &newInSelect, 1);
-
-   /* reset clock switches */
-   value = 0xFF;
-   CIMAX_WriteRegister(RESET_CLK_SWITCH_0, &value, 1);
-   CIMAX_WriteRegister(RESET_CLK_SWITCH_1, &value, 1);
-
-   return CIMAX_NO_ERROR;
-}
-
-/**
-* @ingroup     CIMaX_Globals
-*
-* @brief       Route TS input to CAM-A or CAM-B.
-*              Each CAM (slot) may get its input from different sources, either directly
-*              from channal0/channel1 inputs, other CAM (daisy chain) or disable input
-*              to the CAM.
-*              Note that when CAM is not present, input is automatically disabled.
-*              This function should be called only when CAM is present.
-*
-* @param       slotId - slot (CAM) to configure its input.
-* @param       routeId - the input to route to the CAM.
-*
-* @return      CIMAX_NO_ERROR if successfull, CIMAX_ERROR if failure.
-*/
-int32 CIMAX_SetSlotInput(uint8 slotId, routeId_t routeId)
-{
-   uint8 value;
-
-   if (slotId >= CIMAX_CAM_MAX_SLOT_NUM)
-      return CIMAX_INVALID_SLOT_ID_ERROR;
-
-   if (!cimaxContext_g.initialized)
-   {
-      CIMAX_LOGE("CIMax driver is not initialized");
-      return CIMAX_ERROR;
-   }
-
-   if (!cimaxContext_g.camInserted[slotId])
-   {
-      CIMAX_LOGE("CAM is not inserted");
-      return CIMAX_NO_CAM_ERROR;
-   }
-
-   CIMAX_LOGI("slotId = %d, routeId = %d", slotId, routeId);
-
-   CIMAX_ReadRegister(ROUTER_CAM_MOD, &value, 1);
-
-   if (slotId == CIMAX_CAM_SLOT_A_ID)
-   {
-      value &= 0xF0;
-      if (routeId == CIMAX_ROUTE_CH_0_ID)
-         value |= 0x01;
-      else if (routeId == CIMAX_ROUTE_CH_1_ID)
-         value |= 0x02;
-      else if (routeId == CIMAX_ROUTE_CAM_B_ID)
-         value |= 0x05;
-      else if (routeId != CIMAX_ROUTE_NONE)
-         return CIMAX_ERROR;
-   }
-   else
-   {
-      value &= 0x0F;
-      if (routeId == CIMAX_ROUTE_CH_0_ID)
-         value |= 0x10;
-      else if (routeId == CIMAX_ROUTE_CH_1_ID)
-         value |= 0x20;
-      else if (routeId == CIMAX_ROUTE_CAM_A_ID)
-         value |= 0x50;
-      else if (routeId != CIMAX_ROUTE_NONE)
-         return CIMAX_ERROR;
-   }
-
-   CIMAX_WriteRegister(ROUTER_CAM_MOD, &value, 1);
-
-   return CIMAX_NO_ERROR;
-}
-
-/**
-* @ingroup     CIMaX_Globals
-*
-* @brief       Configure CIMax output.
-*              The function assumes that we use 2 serial outputs (TS0 and TS1)
-*              from CIMax. This function configures what will be output on each TS out,
-*              either channel0/1 (bypass mode), CAM-A/B (pass-through mode) or disabled.
-*
-*              The default power-up configuration is channel0 output on TS0 and
-*              channel1 output on TS1 (bypass mode).
-*
-* @param       outputCH - CIMax output channel number (0 or 1)
-* @param       routeId - TS to route to the output channel.
-*
-* @return      CIMAX_NO_ERROR if successfull, CIMAX_ERROR if failure.
-*/
-int32 CIMAX_SetChannelOutput(uint8 outputCH, routeId_t routeId)
-{
-   uint8 value;
-
-   if ((outputCH != 0) && (outputCH != 1))
-      return CIMAX_ERROR;
-
-   if (!cimaxContext_g.initialized)
-   {
-      CIMAX_LOGE("CIMax driver is not initialized");
-      return CIMAX_ERROR;
-   }
-
-   CIMAX_LOGI("outputCH = %d, routeId = %d", outputCH, routeId);
-
-   CIMAX_ReadRegister(ROUTER_CAM_CH, &value, 1);
-
-   if (outputCH == 0)
-   {
-      value &= 0xF0;
-      switch (routeId)
-      {
-         case CIMAX_ROUTE_CH_0_ID:
-            value = 0x01;
-            break;
-         case CIMAX_ROUTE_CH_1_ID:
-            value = 0x02;
-            break;
-         case CIMAX_ROUTE_CAM_A_ID:
-            value = 0x00;
-            break;
-         case CIMAX_ROUTE_CAM_B_ID:
-            value = 0x05;
-            break;
-         case CIMAX_ROUTE_NONE:
-            value = 0x08;
-            break;
-         default:
-            return CIMAX_ERROR;
-      }
-   }
-   else
-   {
-      value &= 0x0F;
-      switch (routeId)
-      {
-         case CIMAX_ROUTE_CH_0_ID:
-            value = 0x10;
-            break;
-         case CIMAX_ROUTE_CH_1_ID:
-            value = 0x20;
-            break;
-         case CIMAX_ROUTE_CAM_A_ID:
-            value = 0x50;
-            break;
-         case CIMAX_ROUTE_CAM_B_ID:
-            value = 0x00;
-            break;
-         case CIMAX_ROUTE_NONE:
-            value = 0x08;
-            break;
-         default:
-            return CIMAX_ERROR;
-      }
-   }
-
-   CIMAX_WriteRegister(ROUTER_CAM_CH, &value, 1);
-
-   return CIMAX_NO_ERROR;
-}
