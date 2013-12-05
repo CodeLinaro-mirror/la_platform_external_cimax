@@ -366,7 +366,7 @@ static regSettings_t spiRegSettings[] = {
 
    /** Set In/Out. */
    {ROUTER_CAM_CH,   0x21, REG_OP_WRITE},          /** Route Channel 0 in to Channel 0 out (bypass), Channel 1 in to Channel 1 out (bypass). */
-   {OUT_SEL,         0x06, REG_OP_WRITE},          /** Set Out1=P2S0, Out2=P2S1. */
+   {OUT_SEL,         0xC6, REG_OP_WRITE},          /** Set Out1=P2S0, Out2=P2S1. */
    {IN_SEL,          0x54, REG_OP_WRITE},          /** Input Ch0=Serial, Ch1=Serial. */
 };
 
@@ -416,6 +416,8 @@ int32 CIMAX_Init(void)
 {
    spiInitParams_t   spiInitParams;
    uint32            i = 0;
+
+   memset(&cimaxContext_g, 0, sizeof(cimaxContext_t));
 
    /* Initialize SPI interface used for communication with CIMaX+. */
    spiInitParams.clock  = CIMAX_SPI_CLOCK_1MHZ;
@@ -494,10 +496,10 @@ int32 CIMAX_Term(void)
    int32    status = CIMAX_NO_ERROR;
 
    /* Stop read thread. */
-   cimaxContext_g.bStopReadThread = TRUE;
-   OS_Sleep(100);
    if (cimaxContext_g.hReadThread != NULL)
    {
+      cimaxContext_g.bStopReadThread = TRUE;
+      OS_Sleep(100);
       OS_ThreadDelete(cimaxContext_g.hReadThread);
    }
 
@@ -508,8 +510,8 @@ int32 CIMAX_Term(void)
    }
 
    /* Terminate SPI and PIO interfaces. */
-   CIMAX_SPI_Term();
    CIMAX_PIO_Term();
+   CIMAX_SPI_Term();
 
    memset(&cimaxContext_g, 0, sizeof(cimaxContext_t));
 
@@ -728,6 +730,73 @@ int32 CIMAX_DataAvailable(uint8 slotId, int32 *result)
 
    return CIMAX_NO_ERROR;
 }
+
+/**
+* @ingroup     CIMaX_Globals
+*
+* @brief       Read the status register from CAM.
+*
+* @param       slotId   CAM slot id.
+* @param       value    Pointer to the value of the status register.
+*
+* @return      CIMAX_NO_ERROR if successfull, error code if failure.
+*/
+int32 CIMAX_GetStatusReg(uint8 slotId, uint8 *value)
+{
+   uint8    bufferOut[CIMAX_CAM_HEADER_SIZE];
+   int32    responseSize = 0;
+   uint8    camStatus = CIMAX_CAM_A_REG_STATUS_OK;
+
+   if (slotId >= CIMAX_CAM_MAX_SLOT_NUM)
+   {
+      return CIMAX_INVALID_SLOT_ID_ERROR;
+   }
+
+   if (value == NULL)
+   {
+      return CIMAX_ERROR;
+   }
+
+   /* INT access protection. */
+   OS_MutexLock(cimaxContext_g.hIntMutex);
+
+   if (cimaxContext_g.camInserted[slotId] == FALSE)
+   {
+      *value = 0;
+      OS_MutexUnlock(cimaxContext_g.hIntMutex);
+      return CIMAX_NO_ERROR;
+   }
+
+   responseSize = accessCAM(slotId, CIMAX_CAM_REG_STATUS, bufferOut, 0);
+   if (responseSize < 0)
+   {
+      OS_MutexUnlock(cimaxContext_g.hIntMutex);
+      return responseSize;
+   }
+
+   /* Check if response is valid. */
+   if(slotId != CIMAX_CAM_SLOT_A_ID)
+   {
+      camStatus = CIMAX_CAM_B_REG_STATUS_OK;
+   }
+
+   if ((cimaxContext_g.responseBuff[CIMAX_CAM_COMMAND_OR_STATUS_POS] != camStatus) ||
+       (cimaxContext_g.responseBuff[CIMAX_CAM_PACKET_COUNTER_POS] != CIMAX_CAM_PACKET_COUNTER_VALUE) ||
+       (cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_MSB_POS] != 0x00) ||
+       (cimaxContext_g.responseBuff[CIMAX_CAM_DATA_LEN_LSB_POS] != 0x01))
+   {
+      printf("%s: Invalid response received!\n", __FUNCTION__);
+      OS_MutexUnlock(cimaxContext_g.hIntMutex);
+      return CIMAX_CAM_RESPONSE_ERROR;
+   }
+
+   *value = cimaxContext_g.responseBuff[CIMAX_CAM_FIRST_DATA_BYTE_POS];
+
+   OS_MutexUnlock(cimaxContext_g.hIntMutex);
+
+   return CIMAX_NO_ERROR;
+}
+
 
 /**
 * @ingroup     CIMaX_Globals
@@ -2173,19 +2242,19 @@ int32 CIMAX_SetChannelOutput(uint8 outputCH, routeId_t routeId)
       switch (routeId)
       {
          case CIMAX_ROUTE_CH_0_ID:
-            value = 0x01;
+            value |= 0x01;
             break;
          case CIMAX_ROUTE_CH_1_ID:
-            value = 0x02;
+            value |= 0x02;
             break;
          case CIMAX_ROUTE_CAM_A_ID:
-            value = 0x00;
+            value |= 0x00;
             break;
          case CIMAX_ROUTE_CAM_B_ID:
-            value = 0x05;
+            value |= 0x05;
             break;
          case CIMAX_ROUTE_NONE:
-            value = 0x08;
+            value |= 0x08;
             break;
          default:
             return CIMAX_ERROR;
@@ -2197,19 +2266,19 @@ int32 CIMAX_SetChannelOutput(uint8 outputCH, routeId_t routeId)
       switch (routeId)
       {
          case CIMAX_ROUTE_CH_0_ID:
-            value = 0x10;
+            value |= 0x10;
             break;
          case CIMAX_ROUTE_CH_1_ID:
-            value = 0x20;
+            value |= 0x20;
             break;
          case CIMAX_ROUTE_CAM_A_ID:
-            value = 0x50;
+            value |= 0x50;
             break;
          case CIMAX_ROUTE_CAM_B_ID:
-            value = 0x00;
+            value |= 0x00;
             break;
          case CIMAX_ROUTE_NONE:
-            value = 0x08;
+            value |= 0x08;
             break;
          default:
             return CIMAX_ERROR;

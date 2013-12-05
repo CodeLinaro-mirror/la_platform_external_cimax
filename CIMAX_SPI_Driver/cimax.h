@@ -26,6 +26,10 @@ POSSIBILITY OF SUCH DAMAGE.
 #ifndef __CIMAX_H__
 #define __CIMAX_H__
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /*******************************************************************************
 * Includes
 *******************************************************************************/
@@ -422,6 +426,7 @@ int32 CIMAX_WriteRegister(uint16 addr, uint8 *buffer, uint8 bufferSize);
 int32 CIMAX_ReadRegister(uint16 addr, uint8 *buffer, uint8 bufferSize);
 int32 CIMAX_CAMDetected(uint8 slotId, int32  *result);
 int32 CIMAX_DataAvailable(uint8 slotId, int32 *result);
+int32 CIMAX_GetStatusReg(uint8 slotId, uint8 *value);
 int32 CIMAX_CAMReset(uint8 slotId);
 int32 CIMAX_GetCIS(uint8 slotId, uint8 *cisBuff);
 int32 CIMAX_WriteCor(uint8 slotId, uint16 addr, const uint8 *buffer, ...);
@@ -432,6 +437,9 @@ int32 CIMAX_SetChannelInput(uint8 inputCH, routeId_t routeID);
 int32 CIMAX_SetSlotInput(uint8 slotId, routeId_t routeID);
 int32 CIMAX_SetChannelOutput(uint8 outputCH, routeId_t routeID);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* __CIMAX_H__ */
 
 
