@@ -401,6 +401,12 @@ typedef enum {
    /** TS1 input to CIMax. */
    CIMAX_ROUTE_TS_1_ID,
 
+   /** TS2 input to CIMax. */
+   CIMAX_ROUTE_TS_2_ID,
+
+   /** TS3 input to CIMax. */
+   CIMAX_ROUTE_TS_3_ID,
+
    /** CH0 output from CIMax. */
    CIMAX_ROUTE_CH_0_ID,
 
