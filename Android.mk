@@ -1,5 +1,5 @@
 # verify it isn't a simulator build
-ifeq ($(call is-vendor-board-platform,QCOM),true)
+ifneq (,$(filter $(QCOM_BOARD_PLATFORMS),$(TARGET_BOARD_PLATFORM)))
 
 # Saving current directory since '$(call my-dir)'
 # is changing while iterating all makefiles.
