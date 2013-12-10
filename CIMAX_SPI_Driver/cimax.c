@@ -1442,19 +1442,19 @@ int32 CIMAX_SetChannelOutput(uint8 outputCH, routeId_t routeId)
       switch (routeId)
       {
          case CIMAX_ROUTE_CH_0_ID:
-            value = 0x01;
+            value |= 0x01;
             break;
          case CIMAX_ROUTE_CH_1_ID:
-            value = 0x02;
+            value |= 0x02;
             break;
          case CIMAX_ROUTE_CAM_A_ID:
-            value = 0x00;
+            value |= 0x00;
             break;
          case CIMAX_ROUTE_CAM_B_ID:
-            value = 0x05;
+            value |= 0x05;
             break;
          case CIMAX_ROUTE_NONE:
-            value = 0x08;
+            value |= 0x08;
             break;
          default:
             return CIMAX_ERROR;
@@ -1466,19 +1466,19 @@ int32 CIMAX_SetChannelOutput(uint8 outputCH, routeId_t routeId)
       switch (routeId)
       {
          case CIMAX_ROUTE_CH_0_ID:
-            value = 0x10;
+            value |= 0x10;
             break;
          case CIMAX_ROUTE_CH_1_ID:
-            value = 0x20;
+            value |= 0x20;
             break;
          case CIMAX_ROUTE_CAM_A_ID:
-            value = 0x50;
+            value |= 0x50;
             break;
          case CIMAX_ROUTE_CAM_B_ID:
-            value = 0x00;
+            value |= 0x00;
             break;
          case CIMAX_ROUTE_NONE:
-            value = 0x08;
+            value |= 0x08;
             break;
          default:
             return CIMAX_ERROR;
