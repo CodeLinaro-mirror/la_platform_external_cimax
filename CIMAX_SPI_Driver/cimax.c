@@ -470,7 +470,7 @@ int32 CIMAX_Init(void)
    {
       CIMAX_LOGE("PIO init failed.");
       OS_MutexUnlock(cimaxContext_g.hInitLock);
-      CIMAX_Term();
+      CIMAX_SPI_Term();
       return CIMAX_ERROR;
    }
 
@@ -489,7 +489,8 @@ int32 CIMAX_Init(void)
    {
       CIMAX_LOGE("hIntMutex init failed.");
       OS_MutexUnlock(cimaxContext_g.hInitLock);
-      CIMAX_Term();
+      CIMAX_PIO_Term();
+      CIMAX_SPI_Term();
       return CIMAX_ERROR;
    }
 
@@ -497,7 +498,9 @@ int32 CIMAX_Init(void)
    if (downloadFW() != CIMAX_NO_ERROR)
    {
       OS_MutexUnlock(cimaxContext_g.hInitLock);
-      CIMAX_Term();
+      CIMAX_PIO_Term();
+      CIMAX_SPI_Term();
+      OS_MutexDelete(cimaxContext_g.hIntMutex);
       return CIMAX_ERROR;
    }
 
@@ -505,7 +508,9 @@ int32 CIMAX_Init(void)
    if (downloadCfg() != CIMAX_NO_ERROR)
    {
       OS_MutexUnlock(cimaxContext_g.hInitLock);
-      CIMAX_Term();
+      CIMAX_PIO_Term();
+      CIMAX_SPI_Term();
+      OS_MutexDelete(cimaxContext_g.hIntMutex);
       return CIMAX_ERROR;
    }
 
@@ -516,7 +521,9 @@ int32 CIMAX_Init(void)
    {
       CIMAX_LOGE("hReadThread init failed.");
       OS_MutexUnlock(cimaxContext_g.hInitLock);
-      CIMAX_Term();
+      CIMAX_PIO_Term();
+      CIMAX_SPI_Term();
+      OS_MutexDelete(cimaxContext_g.hIntMutex);
       return CIMAX_ERROR;
    }
 
